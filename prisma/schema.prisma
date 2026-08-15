@@ -1,0 +1,288 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_UPDATED
+  COMMENT_ADDED
+  DEADLINE_APPROACHING
+}
+
+// =========================
+// USER
+// =========================
+
+model User {
+  id           Int    @id @default(autoincrement())
+  name         String
+  email        String @unique
+  passwordHash String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspaces      WorkspaceMember[]
+  ownedWorkspaces Workspace[]       @relation("WorkspaceOwner")
+
+  assignedTasks Task[] @relation("TaskAssignee")
+  createdTasks  Task[] @relation("TaskCreator")
+
+  comments      TaskComment[]
+  attachments   TaskAttachment[]
+  notifications Notification[]
+
+  refreshTokens RefreshToken[]
+}
+
+// =========================
+// WORKSPACE
+// =========================
+
+model Workspace {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String?
+
+  ownerId Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner    User              @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  members  WorkspaceMember[]
+  projects Project[]
+  labels   Label[]
+
+  @@index([ownerId])
+}
+
+// =========================
+// WORKSPACE MEMBER
+// =========================
+
+model WorkspaceMember {
+  id Int @id @default(autoincrement())
+
+  userId      Int
+  workspaceId Int
+
+  role MemberRole @default(MEMBER)
+
+  joinedAt DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+  @@index([userId])
+}
+
+// =========================
+// PROJECT
+// =========================
+
+model Project {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String?
+
+  workspaceId Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  tasks Task[]
+
+  @@index([workspaceId])
+}
+
+// =========================
+// TASK
+// =========================
+
+model Task {
+  id          Int     @id @default(autoincrement())
+  title       String
+  description String?
+
+  status   TaskStatus   @default(TODO)
+  priority TaskPriority @default(MEDIUM)
+
+  dueDate DateTime?
+
+  // TEMPORARILY OPTIONAL
+  // We will make these required after
+  // existing tasks are connected.
+  projectId Int?
+  creatorId Int?
+
+  assigneeId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project  Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator  User?    @relation("TaskCreator", fields: [creatorId], references: [id])
+  assignee User?    @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  comments    TaskComment[]
+  labels      TaskLabel[]
+  attachments TaskAttachment[]
+
+  @@index([projectId])
+  @@index([creatorId])
+  @@index([assigneeId])
+  @@index([status])
+  @@index([priority])
+  @@index([dueDate])
+}
+
+// =========================
+// TASK COMMENT
+// =========================
+
+model TaskComment {
+  id      Int    @id @default(autoincrement())
+  content String
+
+  taskId Int
+  userId Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId])
+}
+
+// =========================
+// LABEL
+// =========================
+
+model Label {
+  id    Int    @id @default(autoincrement())
+  name  String
+  color String
+
+  workspaceId Int
+
+  createdAt DateTime @default(now())
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks     TaskLabel[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+// =========================
+// TASK LABEL
+// =========================
+
+model TaskLabel {
+  taskId  Int
+  labelId Int
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+}
+
+// =========================
+// TASK ATTACHMENT
+// =========================
+
+model TaskAttachment {
+  id Int @id @default(autoincrement())
+
+  fileName String
+  fileUrl  String
+  fileType String?
+  fileSize Int?
+
+  taskId Int
+  userId Int
+
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId])
+}
+
+// =========================
+// NOTIFICATION
+// =========================
+
+model Notification {
+  id Int @id @default(autoincrement())
+
+  type    NotificationType
+  message String
+  isRead  Boolean          @default(false)
+
+  userId Int
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+// =========================
+// REFRESH TOKEN
+// =========================
+
+model RefreshToken {
+  id        Int    @id @default(autoincrement())
+  tokenHash String @unique
+
+  userId Int
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
