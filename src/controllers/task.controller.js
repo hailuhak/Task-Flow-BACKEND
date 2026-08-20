@@ -13,13 +13,9 @@ import {
 
 export const getTasksController = async (req, res, next) => {
   try {
-
     const userId = req.user.id;
-
-    const tasks = await getAllTasks(userId);
-
+    const tasks = await getAllTasks(userId, req.query);
     res.status(200).json(tasks);
-
   } catch (error) {
     next(error);
   }

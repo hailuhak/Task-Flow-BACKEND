@@ -10,10 +10,11 @@ const createError = (message, statusCode) => {
 // GET USER WORKSPACES
 // ======================================================
 export const getUserWorkspaces = async (userId) => {
+  const numericUserId = Number(userId);
   return await prisma.workspace.findMany({
     where: {
       members: {
-        some: { userId },
+        some: { userId: numericUserId },
       },
     },
     include: {
@@ -38,6 +39,7 @@ export const getUserWorkspaces = async (userId) => {
 
 export const createWorkspace = async (data, userId) => {
   const { name, description } = data;
+  const numericUserId = Number(userId);
 
   if (!name || typeof name !== "string" || name.trim() === "") {
     throw createError("Workspace name is required", 400);
@@ -48,10 +50,10 @@ export const createWorkspace = async (data, userId) => {
     data: {
       name: name.trim(),
       description: description ? description.trim() : null,
-      ownerId: userId, // <-- ADD THIS LINE
+      ownerId: numericUserId,
       members: {
         create: {
-          userId,
+          userId: numericUserId,
           role: "OWNER",
         },
       },

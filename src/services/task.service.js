@@ -8,6 +8,17 @@ const createError = (message, statusCode) => {
   return error;
 };
 
+const normalizeStatus = (status) => {
+  if (!status || typeof status !== "string") return status;
+  const s = status.toUpperCase().trim();
+  if (s === "DONE" || s === "COMPLETED") return "COMPLETED";
+  if (s === "PENDING" || s === "TODO") return "TODO";
+  if (s === "IN PROGRESS" || s === "IN_PROGRESS") return "IN_PROGRESS";
+  if (s === "IN REVIEW" || s === "IN_REVIEW") return "IN_REVIEW";
+  if (s === "CANCELLED" || s === "CANCELED") return "CANCELLED";
+  return s;
+};
+
 const VALID_STATUSES = [
   "TODO",
   "IN_PROGRESS",
@@ -22,19 +33,33 @@ const VALID_PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"];
 // GET ALL TASKS
 // ======================================================
 
-export const getAllTasks = async (userId) => {
-  return await prisma.task.findMany({
-    where: {
-      project: {
-        workspace: {
-          members: {
-            some: {
-              userId,
-            },
+export const getAllTasks = async (userId, query = {}) => {
+  const { workspaceId, projectId, status } = query;
+
+  const where = {
+    project: {
+      workspace: {
+        members: {
+          some: {
+            userId,
           },
         },
       },
     },
+  };
+
+  if (projectId) {
+    where.projectId = Number(projectId);
+  } else if (workspaceId) {
+    where.project.workspaceId = Number(workspaceId);
+  }
+
+  if (status) {
+    where.status = normalizeStatus(status);
+  }
+
+  return await prisma.task.findMany({
+    where,
     include: {
       project: true,
       creator: {
@@ -109,6 +134,7 @@ export const getTaskById = async (id, userId) => {
 
 export const createTask = async (data, userId) => {
   const { title, status, priority, projectId, assigneeId } = data;
+  const normalizedStatus = normalizeStatus(status);
 
   // ----------------------------------------------------
   // Validate title
@@ -122,7 +148,7 @@ export const createTask = async (data, userId) => {
   // Validate status
   // ----------------------------------------------------
 
-  if (!status || typeof status !== "string") {
+  if (!normalizedStatus || typeof normalizedStatus !== "string") {
     throw createError("Status is required", 400);
   }
 
@@ -146,7 +172,7 @@ export const createTask = async (data, userId) => {
   // Validate status value
   // ----------------------------------------------------
 
-  if (!VALID_STATUSES.includes(status)) {
+  if (!VALID_STATUSES.includes(normalizedStatus)) {
     throw createError("Invalid status", 400);
   }
 
@@ -196,7 +222,7 @@ export const createTask = async (data, userId) => {
   const task = await prisma.task.create({
     data: {
       title: title.trim(),
-      status,
+      status: normalizedStatus,
       priority,
 
       projectId: Number(projectId),
@@ -271,6 +297,7 @@ export const updateTask = async (id, updates, userId) => {
   }
 
   const { title, status, priority } = updates;
+  const normalizedStatus = status !== undefined ? normalizeStatus(status) : undefined;
 
   // ----------------------------------------------------
   // Validate title
@@ -286,7 +313,7 @@ export const updateTask = async (id, updates, userId) => {
   // Validate status
   // ----------------------------------------------------
 
-  if (status !== undefined && !VALID_STATUSES.includes(status)) {
+  if (normalizedStatus !== undefined && !VALID_STATUSES.includes(normalizedStatus)) {
     throw createError("Invalid status", 400);
   }
 
@@ -312,8 +339,8 @@ export const updateTask = async (id, updates, userId) => {
         title: title.trim(),
       }),
 
-      ...(status !== undefined && {
-        status,
+      ...(normalizedStatus !== undefined && {
+        status: normalizedStatus,
       }),
 
       ...(priority !== undefined && {

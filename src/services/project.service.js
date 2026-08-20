@@ -8,6 +8,8 @@ const createError = (message, statusCode) => {
 
 export const createProject = async (data, userId) => {
   const { name, description, workspaceId } = data;
+  const numUserId = Number(userId);
+  const numWorkspaceId = Number(workspaceId);
 
   if (!name || !workspaceId) {
     throw createError("Name and workspaceId are required", 400);
@@ -15,7 +17,7 @@ export const createProject = async (data, userId) => {
 
   // Ensure user is in the workspace
   const member = await prisma.workspaceMember.findUnique({
-    where: { userId_workspaceId: { userId, workspaceId: Number(workspaceId) } },
+    where: { userId_workspaceId: { userId: numUserId, workspaceId: numWorkspaceId } },
   });
 
   if (!member) throw createError("Not a workspace member", 403);
@@ -24,20 +26,23 @@ export const createProject = async (data, userId) => {
     data: {
       name: name.trim(),
       description: description ? description.trim() : null,
-      workspaceId: Number(workspaceId),
+      workspaceId: numWorkspaceId,
     },
   });
 };
 
 export const getProjectsByWorkspace = async (workspaceId, userId) => {
+  const numUserId = Number(userId);
+  const numWorkspaceId = Number(workspaceId);
+
   const member = await prisma.workspaceMember.findUnique({
-    where: { userId_workspaceId: { userId, workspaceId: Number(workspaceId) } },
+    where: { userId_workspaceId: { userId: numUserId, workspaceId: numWorkspaceId } },
   });
 
   if (!member) throw createError("Not a workspace member", 403);
 
   return await prisma.project.findMany({
-    where: { workspaceId: Number(workspaceId) },
+    where: { workspaceId: numWorkspaceId },
     include: { _count: { select: { tasks: true } } },
   });
 };

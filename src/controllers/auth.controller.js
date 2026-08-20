@@ -148,3 +148,40 @@ export const me = async (req, res, next) => {
     next(error);
   }
 };
+
+// ==========================================
+// UPDATE USER PROFILE
+// ==========================================
+export const updateProfile = async (req, res, next) => {
+  try {
+    const userId = req.user?.id;
+    const { name } = req.body;
+
+    if (!name || typeof name !== "string" || !name.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Name is required",
+      });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: { name: name.trim() },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      user: updatedUser,
+      message: "Profile updated successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
