@@ -19,13 +19,15 @@ const app = express();
 app.use(helmet());
 
 // Cross-Origin Resource Sharing (Configured for Next.js Frontend)
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5001",
-    credentials: true, // Enables HttpOnly cookies across origins
+    origin: process.env.FRONTEND_URL,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
-
 app.use(express.json());
 app.use(cookieParser());
 

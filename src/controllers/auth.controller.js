@@ -4,12 +4,14 @@ import {
   rotateRefreshToken,
   logoutUser,
 } from "../services/auth.service.js";
+import prisma from "../lib/prisma.js";
 
 // Cookie security configuration
 const COOKIE_OPTIONS = {
   httpOnly: true, // Prevents XSS attacks (client JavaScript cannot access)
   secure: process.env.NODE_ENV === "production", // Transmit over HTTPS only in production
-  sameSite: "strict", // Protects against CSRF attacks
+  // FIX: Use 'lax' in development so the cookie passes between localhost ports (3000 -> 5001)
+  sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax", 
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds
 };
 
@@ -61,7 +63,14 @@ export const login = async (req, res, next) => {
 export const refreshToken = async (req, res, next) => {
   try {
     // Extract refresh token from cookie or body fallback
-    const rawRefreshToken = req.cookies?.refreshToken || req.body.refreshToken;
+    const rawRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
+
+    if (!rawRefreshToken) {
+      res.clearCookie("refreshToken", COOKIE_OPTIONS);
+      const error = new Error("No refresh token provided");
+      error.statusCode = 401;
+      throw error;
+    }
 
     const { accessToken, refreshToken: newRefreshToken } =
       await rotateRefreshToken(rawRefreshToken);
@@ -74,6 +83,8 @@ export const refreshToken = async (req, res, next) => {
       accessToken,
     });
   } catch (error) {
+    // Clear the invalid/expired cookie so the browser stops spamming it
+    res.clearCookie("refreshToken", COOKIE_OPTIONS);
     next(error);
   }
 };
@@ -83,10 +94,12 @@ export const refreshToken = async (req, res, next) => {
 // ==========================================
 export const logout = async (req, res, next) => {
   try {
-    const rawRefreshToken = req.cookies?.refreshToken || req.body.refreshToken;
+    const rawRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
 
-    // Revoke refresh token from database
-    await logoutUser(rawRefreshToken);
+    if (rawRefreshToken) {
+      // Revoke refresh token from database
+      await logoutUser(rawRefreshToken);
+    }
 
     // Clear client-side cookie
     res.clearCookie("refreshToken", COOKIE_OPTIONS);
@@ -94,6 +107,42 @@ export const logout = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Logged out successfully",
+    });
+  } catch (error) {
+    res.clearCookie("refreshToken", COOKIE_OPTIONS);
+    next(error);
+  }
+};
+
+// ==========================================
+// GET CURRENT USER SESSION (ME)
+// ==========================================
+export const me = async (req, res, next) => {
+  try {
+    // req.user is populated by authMiddleware
+    const userId = req.user?.id;
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user,
     });
   } catch (error) {
     next(error);
